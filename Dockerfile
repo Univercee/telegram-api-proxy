@@ -18,5 +18,7 @@ COPY entrypoint.sh /usr/local/lib/telegram-proxy/entrypoint.sh
 USER tunnel
 EXPOSE 8888
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s \
-    CMD nc -z 127.0.0.1 8888 || exit 1
+    # With a key, 8888 is sshd's, which would count each check as a failed login; the one
+    # to ask is the proxy behind it (and entrypoint.sh ends if sshd does).
+    CMD nc -z 127.0.0.1 8889 || nc -z 127.0.0.1 8888 || exit 1
 ENTRYPOINT ["/bin/sh", "/usr/local/lib/telegram-proxy/entrypoint.sh"]

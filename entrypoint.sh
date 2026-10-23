@@ -107,7 +107,6 @@ AuthenticationMethods publickey
 PubkeyAuthentication yes
 PasswordAuthentication no
 KbdInteractiveAuthentication no
-UsePAM no
 AuthorizedKeysFile $KEYS
 # The file is a read-only mount of somebody else's.
 StrictModes no
