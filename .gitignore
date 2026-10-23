@@ -1,0 +1,4 @@
+# The settings of a server: its password.
+.env
+# and the public keys it admits.
+authorized_keys

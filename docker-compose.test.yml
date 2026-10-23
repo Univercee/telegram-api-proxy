@@ -1,0 +1,135 @@
+# A stack that exists only to test the proxy (test.sh): a server where Telegram is blocked
+# (the network `inside`, which has no way out); the proxy, on that network and the
+# `outside` one; Telegram's API outside, as api.telegram.org with a certificate of a test
+# authority; and a stranger outside, who must not get through. Nothing leaves the machine.
+
+name: telegram-proxy-test
+
+x-tools: &tools
+  build: ./test
+  image: telegram-proxy-test-tools
+
+services:
+  proxy:
+    build: .
+    environment:
+      PROXY_ALLOW: 172.31.252.0/24
+      PROXY_USER: easymusic
+      PROXY_PASSWORD: test-password-of-the-proxy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    networks:
+      inside:
+      outside:
+
+  telegram:
+    <<: *tools
+    command: ["python3", "/test/telegram.py", "serve"]
+    volumes:
+      - tls:/tls
+    healthcheck:
+      test: ["CMD", "python3", "/test/telegram.py", "ready"]
+      interval: 1s
+      retries: 60
+    networks:
+      outside:
+        aliases: [api.telegram.org]
+
+  # The server that cannot reach Telegram itself.
+  client:
+    <<: *tools
+    command: ["sleep", "infinity"]
+    environment:
+      PROXY_URL: http://easymusic:test-password-of-the-proxy@proxy:8888
+      # The test authority's certificate, in place of the real ones.
+      SSL_CERT_FILE: /tls/ca.pem
+    volumes:
+      - tls:/tls:ro
+    depends_on:
+      telegram:
+        condition: service_healthy
+    networks: [inside]
+
+  stranger:
+    <<: *tools
+    command: ["sleep", "infinity"]
+    networks: [outside]
+
+  # The same proxy for the holders of a key (PROXY_AUTH=key): the pair is made by
+  # `keygen` (test.sh runs it first), the proxy has the public half.
+  keygen:
+    <<: *tools
+    profiles: [keygen]
+    entrypoint: ["sh", "-c", "ssh-keygen -q -t ed25519 -N '' -f /keys/id && cp /keys/id.pub /keys/authorized_keys && chmod 644 /keys/authorized_keys"]
+    volumes:
+      - keys:/keys
+
+  keyproxy:
+    build: .
+    environment:
+      PROXY_AUTH: key
+    volumes:
+      - keys:/etc/telegram-proxy:ro
+    read_only: true
+    tmpfs: [/tmp, "/hostkeys:mode=1777"]
+    cap_drop: [ALL]
+    networks:
+      inside:
+      outside:
+
+  # A server that cannot reach Telegram either, with the private key: it forwards its
+  # port 8888 to the proxy, as ssh -L does on the server of the bot.
+  keyclient:
+    <<: *tools
+    command:
+      - ssh
+      - -N
+      - -L
+      - 127.0.0.1:8888:127.0.0.1:8889
+      # Not the proxy's: its own SSH port, that is not to be reached this way.
+      - -L
+      - 127.0.0.1:9999:127.0.0.1:8888
+      - -i
+      - /keys/id
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=/tmp/known_hosts
+      - -o
+      - ExitOnForwardFailure=yes
+      - -p
+      - "8888"
+      - tunnel@keyproxy
+    environment:
+      PROXY_URL: http://127.0.0.1:8888
+      SSL_CERT_FILE: /tls/ca.pem
+    volumes:
+      - tls:/tls:ro
+      - keys:/keys:ro
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8888"]
+      interval: 1s
+      retries: 60
+    depends_on:
+      telegram:
+        condition: service_healthy
+      keyproxy:
+        condition: service_healthy
+    networks: [inside]
+
+networks:
+  inside:
+    # No way out: only the proxy, which is on both, reaches Telegram.
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.252.0/24
+  outside:
+    ipam:
+      config:
+        - subnet: 172.31.253.0/24
+
+volumes:
+  tls:
+  keys:

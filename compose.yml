@@ -1,0 +1,42 @@
+# The proxy to Telegram, on a server that can reach it (README.md). Its settings are in
+# .env beside this file (.env.example):
+#
+#   docker compose up -d --build
+#
+# The server it serves then names it as
+#   http://easymusic:PROXY_PASSWORD@this-server:PROXY_PORT
+# or, with PROXY_AUTH=key, forwards a port to it over SSH (ssh -L) with its private key.
+
+name: telegram-proxy
+
+services:
+  proxy:
+    build: .
+    environment:
+      PROXY_AUTH: ${PROXY_AUTH:-password}
+      PROXY_ALLOW: ${PROXY_ALLOW:-}
+      PROXY_USER: ${PROXY_USER:-easymusic}
+      PROXY_PASSWORD: ${PROXY_PASSWORD:-}
+    ports:
+      - "${PROXY_PORT:-8888}:8888"
+    volumes:
+      # The public keys that may forward the port (PROXY_AUTH=key).
+      - ${PROXY_KEYS:-/dev/null}:/etc/telegram-proxy/authorized_keys:ro
+      # The key of the SSH server, so that it stays the same when the container is made anew.
+      - hostkeys:/hostkeys
+    restart: unless-stopped
+    # It writes nothing but its configuration, and needs no privilege at all.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    cpus: 0.25
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  hostkeys:

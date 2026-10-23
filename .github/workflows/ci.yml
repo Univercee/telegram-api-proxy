@@ -1,0 +1,20 @@
+# Every push and pull request: the scripts are linted, and the proxy is tried end to end.
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scripts
+        run: docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.10.0 -s sh /mnt/entrypoint.sh /mnt/test.sh
+      - name: The stack for a server takes its settings
+        run: PROXY_ALLOW=203.0.113.10 PROXY_PASSWORD=x docker compose config --quiet
+      - name: Tunnel, refuse, start only when set up
+        run: sh test.sh
