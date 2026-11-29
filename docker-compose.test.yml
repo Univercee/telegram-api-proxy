@@ -23,6 +23,21 @@ services:
       inside:
       outside:
 
+  # The same proxy, for other services as well (PROXY_HOSTS)
+  hostsproxy:
+    build: .
+    environment:
+      PROXY_ALLOW: 172.31.252.0/24
+      PROXY_USER: easymusic
+      PROXY_PASSWORD: test-password-of-the-proxy
+      PROXY_HOSTS: "api.telegram.org, graph.example.test *.media.example.test"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    networks:
+      inside:
+      outside:
+
   telegram:
     <<: *tools
     command: ["python3", "/test/telegram.py", "serve"]
@@ -34,7 +49,14 @@ services:
       retries: 60
     networks:
       outside:
-        aliases: [api.telegram.org]
+        # Telegram, and the hosts of other services for the proxy with PROXY_HOSTS
+        aliases:
+          - api.telegram.org
+          - graph.example.test
+          - upload.media.example.test
+          - a.b.media.example.test
+          - media.example.test
+          - evilmedia.example.test
 
   # The server that cannot reach Telegram itself.
   client:

@@ -15,8 +15,12 @@
 #     authorized_keys. sshd lets nothing else through: no shell, no password, no other
 #     destination than the proxy.
 #
-# It opens tunnels (CONNECT) to api.telegram.org, port 443, and nothing else: what goes
-# through them stays inside TLS to Telegram, the proxy never sees the bot's token.
+# It opens tunnels (CONNECT) to port 443 of the hosts in PROXY_HOSTS (api.telegram.org
+# unless said) and nothing else: what goes through them stays inside TLS to the service,
+# the proxy never sees a token.
+#
+#   PROXY_HOSTS     host names, separated by spaces or commas; *.example.com stands for
+#                   every subdomain of example.com (not example.com itself)
 set -eu
 
 die() {
@@ -67,8 +71,24 @@ key)
     ;;
 esac
 
-# The one host it tunnels to.
-printf '%s\n' '^api\.telegram\.org$' > /tmp/filter
+# The hosts it tunnels to, as anchored patterns: nothing else matches.
+PROXY_HOSTS="${PROXY_HOSTS:-api.telegram.org}"
+: > /tmp/filter
+hosts=""
+# *.domain is a word, not a file pattern
+set -f
+for host in $(echo "$PROXY_HOSTS" | tr ',' ' '); do
+    printf '%s' "$host" | grep -Eq '^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$' ||
+        die "PROXY_HOSTS: '$host' is not a host name (or *.domain), in lower case"
+    domain="$(printf '%s' "${host#\*.}" | sed 's/\./\\./g')"
+    case "$host" in
+    '*.'*) printf '^([a-z0-9-]+\\.)+%s$\n' "$domain" >> /tmp/filter ;;
+    *) printf '^%s$\n' "$domain" >> /tmp/filter ;;
+    esac
+    hosts="${hosts:+$hosts, }$host"
+done
+set +f
+[ -n "$hosts" ] || die "PROXY_HOSTS is empty: which hosts may it tunnel to?"
 
 cat > /tmp/tinyproxy.conf << EOF
 Port $port
@@ -85,7 +105,7 @@ DisableViaHeader Yes
 EOF
 
 if [ "$PROXY_AUTH" = password ]; then
-    echo "telegram-proxy: tunnels to api.telegram.org:443 for $(echo "$PROXY_ALLOW" | tr ',' ' ')"
+    echo "telegram-proxy: tunnels to $hosts (port 443) for $(echo "$PROXY_ALLOW" | tr ',' ' ')"
     exec tinyproxy -d -c /tmp/tinyproxy.conf
 fi
 
@@ -122,7 +142,7 @@ X11Forwarding no
 ForceCommand /bin/false
 EOF
 
-echo "telegram-proxy: tunnels to api.telegram.org:443 for the holders of the keys in $KEYS"
+echo "telegram-proxy: tunnels to $hosts (port 443) for the holders of the keys in $KEYS"
 echo "telegram-proxy: ssh host key $(ssh-keygen -lf "$HOST_KEY.pub" | cut -d' ' -f2)"
 
 # Two processes: if either goes, the container goes, and is started again.

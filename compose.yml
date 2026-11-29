@@ -17,6 +17,7 @@ services:
       PROXY_ALLOW: ${PROXY_ALLOW:-}
       PROXY_USER: ${PROXY_USER:-easymusic}
       PROXY_PASSWORD: ${PROXY_PASSWORD:-}
+      PROXY_HOSTS: ${PROXY_HOSTS:-api.telegram.org}
     ports:
       - "${PROXY_PORT:-8888}:8888"
     volumes:

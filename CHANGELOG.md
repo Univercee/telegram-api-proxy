@@ -7,6 +7,9 @@
 
 ### Добавлено
 
+- `PROXY_HOSTS`: к каким ещё хостам (порт 443) прокси открывает туннели; `*.domain` —
+  любой поддомен. По умолчанию — только `api.telegram.org`, как раньше. Нужен, например,
+  админке Checkblade для YouTube, TikTok и Instagram.
 - HTTP-прокси к Bot API Telegram на tinyproxy: туннели только к `api.telegram.org:443`,
   только для адресов `PROXY_ALLOW`, только с паролем; без настроек не запускается.
   Вынесен из репозитория EasyMusic (`infra/telegram-proxy/`).

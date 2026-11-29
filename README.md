@@ -6,7 +6,8 @@ HTTP-прокси.
 
 Внутри — tinyproxy в контейнере. Прокси:
 
-- открывает туннели (`CONNECT`) только к `api.telegram.org:443` — больше никуда;
+- открывает туннели (`CONNECT`) только к `api.telegram.org:443` — больше никуда. Список
+  хостов можно расширить (`PROXY_HOSTS`, раздел «Другие сервисы»);
 - пускает либо по паролю и адресу (`PROXY_AUTH=password`, по умолчанию: адреса из
   `PROXY_ALLOW`, пароль `PROXY_USER`/`PROXY_PASSWORD`), либо по ключу (`PROXY_AUTH=key`:
   по SSH, только владельцам приватного ключа);
@@ -56,12 +57,26 @@ curl -sS -m 10 -o /dev/null -w '%{http_code}\n' \
 | Ответ | Причина |
 |---|---|
 | `407` или `401` | нет пароля или он неверный |
-| `403` | адрес сервера не в `PROXY_ALLOW` (он выходит в интернет с другого: `curl -s https://ifconfig.me` на нём), или запрошен не `api.telegram.org:443` |
+| `403` | адрес сервера не в `PROXY_ALLOW` (он выходит в интернет с другого: `curl -s https://ifconfig.me` на нём), или запрошен хост не из `PROXY_HOSTS` (по умолчанию — только `api.telegram.org`) либо порт не 443 |
 | `Connection refused`, `timed out` | прокси не запущен или порт закрыт файрволом хостинга |
 
 Если провайдер блокирует Telegram и через прокси (запрос к прокси идёт открыто, и фильтр
 может узнать в нём `api.telegram.org`), нужен шифрованный туннель до этого сервера — например,
 XRay и его клиент рядом с ботом, отдающий локальный HTTP-прокси.
+
+## Другие сервисы
+
+Тот же прокси может пускать и к другим API, недоступным с обслуживаемого сервера, — например,
+к YouTube, TikTok и Instagram для админки Checkblade. Хосты перечисляются в `.env` через
+пробел или запятую. `*.example.com` — любой поддомен `example.com`, но не сам `example.com`.
+Порт по-прежнему только 443, остальное закрыто:
+
+```bash
+PROXY_HOSTS=api.telegram.org oauth2.googleapis.com www.googleapis.com *.tiktokapis.com api.instagram.com graph.instagram.com
+```
+
+Затем `docker compose up -d`. В логе — `telegram-proxy: tunnels to api.telegram.org, oauth2.googleapis.com, …`.
+Без `PROXY_HOSTS` прокси, как и раньше, пускает только к Telegram.
 
 ## Вход по ключу (SSH)
 

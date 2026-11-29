@@ -1,7 +1,8 @@
 """What the servers do in the test of the proxy (test.sh); each command prints what the
 test compares.
 
-    client.py ask HOST:PORT [USER:PASSWORD]   ask the proxy for a tunnel: prints its status
+    client.py ask HOST:PORT [USER:PASSWORD]   ask the proxy (ASK_PROXY, "proxy" unless
+                                              said) for a tunnel: prints its status
     client.py call METHOD                     call the Bot API through the proxy, as a bot
                                               written in Python does (PROXY_URL): prints the
                                               answer, or FAIL and why
@@ -27,7 +28,8 @@ def ask(target: str, credentials: str = "") -> None:
     if credentials:
         basic = base64.b64encode(credentials.encode()).decode()
         request += f"Proxy-Authorization: Basic {basic}\r\n"
-    with socket.create_connection(("proxy", 8888), timeout=10) as connection:
+    proxy = os.environ.get("ASK_PROXY", "proxy")
+    with socket.create_connection((proxy, 8888), timeout=10) as connection:
         connection.sendall(f"{request}\r\n".encode())
         line = connection.makefile("rb").readline().decode()
     print(line.split()[1] if line else "closed")
